@@ -64,6 +64,16 @@
     'Answer tax questions from anything other than the bundled IRS excerpts.'
   ];
 
+  var LIMITS = [
+    'Simple and complex U.S. trusts, tax year 2025, federal return only.',
+    'Scans and photos are not read; their values are typed in by hand.',
+    'Not computed: Net Investment Income Tax, alternative minimum tax, credits, estimated payments and next year\'s capital loss carryover.',
+    'Sales are reported on Schedule D lines 1a and 8a. No Form 8949 is prepared.',
+    'Three allocation methods are fixed and listed on the result for the reviewer to check.',
+    'The reviewer sign-off records a name as typed. The app cannot verify identity.',
+    'Not reviewed by a tax professional. Do not use for a real return.'
+  ];
+
   /* ---------- Session state (memory only) ---------- */
 
   var state = {
@@ -432,7 +442,7 @@
           rows.length > 1 ? el('button', { type: 'button', class: 'link-btn', onclick: function () { rows.splice(i, 1); renderMessages(); } }, 'Remove beneficiary ' + (i + 1)) : null));
       });
       body.push(list, el('button', { type: 'button', class: 'btn btn-outline', onclick: function () { rows.push({}); renderMessages(); } }, '+ Add a beneficiary'),
-        el('p', { class: 'fine' }, 'Use made-up names and numbers. Shares must add up to 100%.'));
+        el('p', { class: 'fine' }, 'Use made-up names and numbers. Shares must add up to exactly 100% (for thirds, use 33.33, 33.33 and 33.34).'));
       onSave = function () {
         var out = [], tins = [], total = 0, seen = {};
         for (var i = 0; i < rows.length; i++) {
@@ -448,7 +458,7 @@
           tins.push(tin);
           out.push({ name: name, address: String(row.address).trim(), share: share, tin: TRP.ai.maskTin(tin, 'ssn') });
         }
-        if (Math.abs(total - 100) > 0.01) return fail('The shares add up to ' + Math.round(total * 100) / 100 + '%. They must add up to 100%.');
+        if (Math.abs(total - 100) > 0.0001) return fail('The shares add up to ' + Math.round(total * 100) / 100 + '%. They must add up to exactly 100%. For thirds, use 33.33, 33.33 and 33.34.');
         r.pii.beneficiaries = tins;
         q.draft = {};
         submit(out, out.map(function (b) { return b.name + ' ' + b.share + '%'; }).join(', '));
@@ -723,16 +733,19 @@
 
   /* ---------- Composer and files ---------- */
 
+  var MAX_UPLOAD = 25 * 1024 * 1024;
+
   function addFiles(fileList) {
     var r = active();
     if (!r || r.blocked) return;
     var rejected = [];
     Array.prototype.forEach.call(fileList || [], function (f) {
-      if (TRP.extract.isAccepted(f)) state.pending.push(f);
+      if (TRP.extract.isAccepted(f) && f.size > MAX_UPLOAD) rejected.push(f.name + ' (larger than 25 MB)');
+      else if (TRP.extract.isAccepted(f)) state.pending.push(f);
       else rejected.push(f.name);
     });
     if (rejected.length) {
-      say(r, "I can't take " + rejected.join(', ') + '. Upload PDF, PNG or JPG files.');
+      say(r, "I can't take " + rejected.join(', ') + '. Upload PDF, PNG or JPG files of 25 MB or less.');
       renderMessages();
     }
     renderComposer();
@@ -849,12 +862,24 @@
   }
   function itemAmount(item) { return TRP.extract.show(TRP.extract.field(item.fieldId), item.value); }
 
+  /** Low items found by the calculation itself (for example, distributions that do not match). */
+  function calcChecks(r) {
+    var ctx = ctxOf(r);
+    if (!r.profileDone || TRP.profile.stop(ctx)) return [];
+    var e = TRP.engine.compute(TRP.engine.inputFrom(r.items, ctx.a, ctx.facts));
+    return (e.reviewChecks || []).map(function (c) {
+      return { id: c.id, level: 'low', text: c.text, pid: null, confirmable: true, reason: 'The calculation found figures that do not agree', line: 'Calculation check' };
+    });
+  }
+  /** Every flag on the return: trust profile flags and calculation checks. */
+  function allFlags(r) { return TRP.profile.flags(ctxOf(r)).concat(calcChecks(r)); }
+
   function recount(r) {
     r.counts = { high: 0, medium: 0, low: 0 };
     r.items.forEach(function (i) { r.counts[i.confidence]++; });
     // Profile answers given directly are High. Not-sure answers and failed cross-checks are Low.
     Object.keys(r.answers).forEach(function (k) { if (r.answers[k].confidence === 'high') r.counts.high++; });
-    var flags = TRP.profile.flags(ctxOf(r));
+    var flags = allFlags(r);
     r.counts.low += flags.filter(function (f) { return f.level === 'low'; }).length;
     r.escalated = escalations(r, null).length;
   }
@@ -1043,7 +1068,7 @@
     r.items.forEach(function (it) {
       if (it.startedLow) entries.push({ kind: 'item', item: it, resolved: it.status !== 'open' });
     });
-    TRP.profile.flags(ctx).forEach(function (f) {
+    allFlags(r).forEach(function (f) {
       if (f.level === 'low') entries.push({ kind: 'flag', flag: f, state: r.flagState[f.id] || '', resolved: !!r.flagState[f.id] });
     });
     var done = entries.filter(function (e) { return e.resolved; }).length;
@@ -1095,6 +1120,12 @@
     return el('button', { type: 'button', class: 'btn ' + (primary ? 'btn-primary' : 'btn-outline'), disabled: disabled, onclick: run }, label);
   }
 
+  /** A Low value read from a page must be looked at before it can be confirmed. */
+  function mustView(r, item) {
+    var doc = findDoc(r, item.docId);
+    return !!(item.startedLow && !item.viewed && doc && doc.pdf);
+  }
+
   function itemCard(r, item, level) {
     var doc = findDoc(r, item.docId), open = item.status === 'open';
     var state = item.status === 'escalated' ? 'Escalated to reviewer' : item.status === 'confirmed' ? 'Confirmed by you' : item.status === 'edited' ? 'Corrected by you' : '';
@@ -1106,7 +1137,8 @@
       el('p', {}, badge(item.confidence), ' ', el('span', { class: 'reason' }, item.reason)),
       state ? el('span', { class: 'review-state' + (item.status === 'escalated' ? ' esc' : '') }, state) : null,
       el('div', { class: 'btn-row' },
-        open && item.value !== null ? reviewButton('Confirm', function () { confirmItem(r, item); }, true) : null,
+        open && item.value !== null ? reviewButton('Confirm', function () { confirmItem(r, item); }, true, mustView(r, item)) : null,
+        open && item.value !== null && mustView(r, item) ? el('span', { class: 'confirm-hint' }, 'View the source before confirming') : null,
         reviewButton(item.value === null ? 'Enter value' : 'Edit', function () { state_openEdit(item.id); }),
         reviewButton('View source', function () { openSource(item.id); }),
         open && level === 'low' ? reviewButton('Escalate', function () { escalateItem(r, item); }) : null));
@@ -1122,11 +1154,11 @@
     var change = f.pid && findAnswered(r, f.pid);
     return el('div', { class: 'review-card' + (entry.state === 'escalated' ? ' is-escalated' : entry.resolved ? ' is-resolved' : '') },
       el('div', { class: 'review-head' }, el('span', { class: 'review-title' }, f.text)),
-      el('span', { class: 'review-line' }, 'Trust profile'),
-      el('p', {}, badge('low'), ' ', el('span', { class: 'reason' }, f.confirmable ? 'Your answer disagrees with another source' : 'This rests on an answer that is not decided')),
+      el('span', { class: 'review-line' }, f.line || 'Trust profile'),
+      el('p', {}, badge('low'), ' ', el('span', { class: 'reason' }, f.reason || (f.confirmable ? 'Your answer disagrees with another source' : 'This rests on an answer that is not decided'))),
       entry.state ? el('span', { class: 'review-state' + (entry.state === 'escalated' ? ' esc' : '') }, entry.state === 'escalated' ? 'Escalated to reviewer' : 'Checked and kept by you') : null,
       el('div', { class: 'btn-row' },
-        !entry.resolved && f.confirmable ? reviewButton("I've checked. Keep my answer", function () { setFlag(r, f, 'confirmed'); }, true) : null,
+        !entry.resolved && f.confirmable ? reviewButton(f.pid ? "I've checked. Keep my answer" : "I've checked. The figures are right", function () { setFlag(r, f, 'confirmed'); }, true) : null,
         change ? reviewButton('Change answer', function () { setView('chat'); changeAnswer(r, change); }) : null,
         !entry.resolved ? reviewButton('Escalate', function () { setFlag(r, f, 'escalated'); }) : null));
   }
@@ -1138,7 +1170,7 @@
       if (it.escalate && it.value) list.push(TRP.extract.FORMS[it.formId].short + ', ' + itemLabel(it) + ' (' + itemAmount(it) + '): ' + it.escalate);
       else if (it.status === 'escalated') list.push(TRP.extract.FORMS[it.formId].short + ', ' + itemLabel(it) + ' (' + itemAmount(it) + '): escalated by the preparer. ' + it.reason);
     });
-    TRP.profile.flags(ctxOf(r)).forEach(function (f) {
+    allFlags(r).forEach(function (f) {
       if (f.level === 'escalate') list.push(f.text);
       else if (r.flagState[f.id] === 'escalated') list.push(f.text + ' (escalated by the preparer)');
     });
@@ -1197,7 +1229,7 @@
       }
     });
     if (withProfile) {
-      TRP.profile.flags(ctxOf(r)).forEach(function (f) {
+      allFlags(r).forEach(function (f) {
         if (f.level === 'low' && r.flagState[f.id] !== 'confirmed') consider('low', 'Rests on an escalated profile item: ' + f.text);
       });
     }
@@ -1433,6 +1465,9 @@
     var name = el('input', { class: 'input', id: 'reviewer-name', type: 'text', autocomplete: 'off', maxlength: '80', value: d.name || '' });
     var comments = el('textarea', { class: 'input', id: 'reviewer-comments', rows: '3', maxlength: '1000' }, d.comments || '');
     var error = el('p', { class: 'form-error', role: 'alert' });
+    var escCount = escalations(r, null).length;
+    var notPreparer = el('input', { type: 'checkbox', id: 'attest-reviewer' });
+    var seenEsc = escCount ? el('input', { type: 'checkbox', id: 'attest-escalations' }) : null;
     name.addEventListener('input', function () { d.name = name.value; });
     comments.addEventListener('input', function () { d.comments = comments.value; });
     function sign(decision) {
@@ -1440,15 +1475,23 @@
       if (!n) { error.textContent = "Enter the reviewer's name."; name.focus(); return; }
       if (decision !== 'Approved' && !c) { error.textContent = 'Add comments so the preparer knows what to change.'; comments.focus(); return; }
       if (TRP.ai.findTins(n + ' ' + c).length) { error.textContent = 'Do not type an SSN or EIN here.'; return; }
-      r.signoff = { name: n, decision: decision, comments: c, at: new Date().toISOString() };
+      if (decision === 'Approved' && !notPreparer.checked) { error.textContent = 'Confirm that you are the reviewer, not the person who prepared this return.'; notPreparer.focus(); return; }
+      if (decision === 'Approved' && seenEsc && !seenEsc.checked) { error.textContent = 'Confirm that you have reviewed the escalated items.'; seenEsc.focus(); return; }
+      r.signoff = { name: n, decision: decision, comments: c, at: new Date().toISOString(),
+        attested: decision === 'Approved' ? { notPreparer: true, reviewedEscalations: escCount } : null };
       r.signoffDraft = {};
-      log('review.signoff', { reviewer: n, decision: decision, comments: c || undefined, totalTax: r.result.form['24'], escalated: escalations(r, null).length }, r);
+      log('review.signoff', { reviewer: n, decision: decision, comments: c || undefined, totalTax: r.result.form['24'], escalated: escCount, attested: r.signoff.attested || undefined }, r);
       renderAll();
     }
     box.appendChild(el('div', { class: 'card signoff' },
       el('p', { class: 'muted' }, 'For the reviewer, not the preparer. Approving records that a person has reviewed this draft; it does not file anything.'),
       el('label', { class: 'field-label', for: 'reviewer-name' }, 'Reviewer name'), name,
-      el('label', { class: 'field-label', for: 'reviewer-comments' }, 'Comments'), comments, error,
+      el('label', { class: 'field-label', for: 'reviewer-comments' }, 'Comments'), comments,
+      el('div', { class: 'attest' },
+        el('label', { class: 'q-check' }, notPreparer, el('span', {}, 'I am the reviewer, not the person who prepared this return.')),
+        seenEsc ? el('label', { class: 'q-check' }, seenEsc, el('span', {}, 'I have reviewed the ' + plural(escCount, 'item') + ' escalated to the reviewer.')) : null),
+      el('p', { class: 'fine' }, 'This app cannot verify who you are. The name and these statements are recorded in the review log as given.'),
+      error,
       el('div', { class: 'btn-row' }, reviewButton('Approve', function () { sign('Approved'); }, true), reviewButton('Return with comments', function () { sign('Returned with comments'); }))));
   }
 
@@ -1527,6 +1570,10 @@
     var item = findItem(r, state.panel.itemId);
     if (!item) { closePanel(); return; }
     var doc = findDoc(r, item.docId);
+    if (!item.viewed) {
+      item.viewed = true;
+      if (state.view === 'review' && item.startedLow && item.status === 'open') renderGate();   // unlock its Confirm button
+    }
     var f = TRP.extract.field(item.fieldId);
     var pageNum = item.parser ? item.parser.page : item.ai ? item.ai.page : 1;
     $('#source-title').textContent = doc.name;
@@ -2044,6 +2091,7 @@
     msg.textContent = 'Opening ' + file.name + '…';
     var data;
     try {
+      if (file.size > 150 * 1024 * 1024) throw new Error('it is larger than 150 MB');
       data = JSON.parse(await file.text());
       if (!data || data.format !== SAVE_FORMAT || !data['return'] || !Array.isArray(data['return'].messages)) throw new Error('not a progress file');
       if (data.taxYear !== TRP.profile.YEAR) throw new Error('it is for tax year ' + data.taxYear);
@@ -2058,7 +2106,16 @@
       acked: false, busy: false, answers: {}, pii: {}, profileStarted: false, profileDone: false, openQuestions: [], flagState: {},
       result: null, escalated: 0, counts: { high: 0, medium: 0, low: 0 }, log: [], status: '', dirty: false, blocked: false
     };
-    Object.keys(saved).forEach(function (k) { if (k !== 'messages' && k !== 'docs' && k !== 'pii' && k in r || k === 'named' || k === 'signoff' || k === 'awaitingChange' || k === 'stopShown') r[k] = saved[k]; });
+    // Only known fields are taken from the file, so a crafted file cannot add or replace anything else.
+    ['name', 'named', 'step', 'items', 'docSeq', 'itemSeq', 'acked', 'answers', 'profileStarted', 'profileDone', 'openQuestions',
+      'flagState', 'result', 'signoff', 'log', 'status', 'blocked', 'awaitingChange', 'stopShown'].forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(saved, k)) r[k] = saved[k];
+    });
+    if (typeof r.name !== 'string' || !Array.isArray(r.items) || !Array.isArray(r.log) || typeof r.answers !== 'object' || !r.answers || Array.isArray(r.answers)) {
+      msg.textContent = "That file couldn't be opened: it is damaged.";
+      return;
+    }
+    r.name = r.name.slice(0, 80);
     r.pii = saved.pii && typeof saved.pii === 'object' ? saved.pii : {};
     r.busy = false; r.outputs = null;
 
@@ -2390,6 +2447,7 @@
       $('#source-list').appendChild(el('li', {}, el('span', {}, s.label), el('span', { class: 'source-state' }, s.state)));
     });
     BOUNDARY.forEach(function (b) { $('#boundary-list').appendChild(el('li', {}, b)); });
+    LIMITS.forEach(function (b) { $('#limits-list').appendChild(el('li', {}, b)); });
 
     setTheme(document.documentElement.getAttribute('data-theme'));
     $$('input[name="theme"]').forEach(function (radio) {

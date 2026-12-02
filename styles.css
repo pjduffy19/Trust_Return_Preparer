@@ -372,7 +372,7 @@ a { color: var(--accent); }
 .gate { width: 100%; }
 .gate-head { font-weight: 600; margin-bottom: 6px; }
 .progress-bar { height: 10px; border-radius: 999px; background: var(--bg-bubble); border: 1px solid var(--border); overflow: hidden; }
-.progress-fill { display: block; height: 100%; background: var(--accent); }
+.progress-fill { display: block; height: 100%; width: 0; background: var(--accent); }
 .empty-state {
   width: 100%; border: 1px dashed var(--border-strong); border-radius: 12px; padding: 18px; color: var(--text-muted);
 }
@@ -649,3 +649,20 @@ textarea.input { resize: vertical; font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Rules engine test page ---------- */
+body.tests-page { height: auto; }
+body { height: auto; }
+.tests { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 16px; }
+.tests h1 { font-size: 26px; }
+.tests h2 { font-size: 18px; margin-top: 12px; }
+.total { font-size: 17px; font-weight: 600; }
+td.path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--text-muted); }
+
+/* ---------- Small additions ---------- */
+.tests-link { margin-top: 10px; }
+.for-whom { font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--accent); }
+.confirm-hint { font-size: 12px; color: var(--text-muted); align-self: center; }
+.attest { display: flex; flex-direction: column; gap: 2px; }
+.attest .q-check { align-items: flex-start; line-height: 1.45; }
+.attest .q-check input { margin-top: 2px; flex: none; }

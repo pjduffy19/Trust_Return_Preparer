@@ -86,8 +86,14 @@
 
   /* ---------- Providers ---------- */
 
+  /** Providers sometimes quote part of a rejected key in their error text. Never keep or show it. */
+  function scrubKeys(text) {
+    return String(text || '').replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_*.-]{6,}/g, '[key removed]')
+      .replace(/\bAIza[0-9A-Za-z_*-]{10,}/g, '[key removed]').replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[key removed]').slice(0, 300);
+  }
+
   function httpError(res, body) {
-    var msg = (body && body.error && body.error.message) || res.statusText || 'Request failed';
+    var msg = scrubKeys((body && body.error && body.error.message) || res.statusText || 'Request failed');
     var err = new Error(msg);
     err.status = res.status;
     return err;

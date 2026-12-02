@@ -94,7 +94,9 @@ The save dialog warns that the file can contain sensitive information and lets t
 | No AI arithmetic | Every number on the return comes from `rules/engine.js`. The AI's only numeric output is a value it read from a page, which must match a quote that code finds on that page. |
 | Structured AI output | Every AI call returns JSON at temperature 0, validated against a schema in code. A bad reply is retried once, then the item falls back to the rule-based read or manual entry. |
 | Confidence from checks | High, Medium and Low come from code comparing two reads and running validation rules. The model never rates itself. |
-| Human gates | The user confirms the classification; every Low item must be resolved; a reviewer signs off. Escalating an undecided fact does not unlock the return. |
+| Human gates | The user confirms the classification; every Low item must be resolved; a reviewer signs off. A Low value read from a page cannot be confirmed until its source page has been opened. Escalating an undecided fact does not unlock the return. |
+| Calculation checks | The engine raises Low items when a complex trust has no distribution figures (the deduction would silently be $0), and when a simple trust's summary shows a different amount distributed than the instrument requires. Beneficiary shares must total exactly 100%. |
+| Reviewer sign-off | Approving requires the reviewer to state they did not prepare the return and, if anything was escalated, that they reviewed those items. Both statements go in the log. The app cannot verify identity, so this is a recorded statement, not proof of segregation of duties. |
 | Saved files | Saving is always the user's choice, to a file on their own computer. SSNs, EINs and documents are left out unless the user chooses to keep them, after a warning. A return opened without its numbers cannot be generated until they are re-entered and match their last 4 digits. |
 | Privacy | The API key goes only to the provider the user chose. SSNs and EINs are redacted from all text before it is sent to the AI, masked on screen (last 4 digits), masked on the displayed source page, and kept out of the log. They are written only onto the downloaded PDFs. |
 | Traceability | The review log records every document, read, AI call, confidence change, override, answer, escalation, the classification and its rule, the result and the sign-off. It exports as PDF and JSON. |
@@ -105,7 +107,7 @@ The save dialog warns that the file can contain sensitive information and lets t
 
 | It will not | How that is enforced |
 |---|---|
-| File anything with the IRS | There is no filing code. The app's only network calls are to the AI provider the user chose, two pinned libraries on a CDN, a web font, and its own files. |
+| File anything with the IRS | There is no filing code. The app's only network calls are to the AI provider the user chose, a web font, and its own files. The Content Security Policy blocks anything else. |
 | Send K-1s to beneficiaries | Outputs are downloads to the user's own device. Nothing is emailed or uploaded. |
 | Interpret the trust instrument on its own | The user states what the instrument says. "Silent or not sure" becomes a Low item, and the engine refuses to compute until it is decided. |
 | Make tax elections | The 663(b) and 643(e)(3) questions record what the fiduciary decided and escalate a Yes. The election boxes on the form are never checked. |
@@ -161,6 +163,7 @@ Cases 2, 3 and 5 use the case 1 documents with different answers in the intervie
 - Nothing is kept automatically. Closing or reloading the tab ends the session, after a warning, unless the return was saved to a file. A saved file is not encrypted.
 - The AI read depends on a third-party model that can be slow, busy or changed by its provider. Quality varies by model; small models can misread a box, which the second read and the checks are there to catch.
 - OpenAI may refuse calls made directly from a web page. OpenRouter reaches the same models.
+- The reviewer sign-off records a name and two statements as typed. It does not verify who the reviewer is.
 - The app has been tested against simulated replies from each provider. Only Google Gemini has been tried with a real key.
 - This is a course prototype. It has not been reviewed by a tax professional and must not be used for a real return.
 
@@ -197,6 +200,20 @@ There is no build step. The empty `.nojekyll` file tells Pages to serve the file
 
 What leaves the browser: redacted document text and typed questions go to the AI provider you chose, when a key is connected. Nothing else is sent anywhere.
 
+## Security
+
+The site is public, so it is built to give an attacker as little as possible.
+
+- **No third-party code at run time.** pdf.js and pdf-lib are copied into `vendor/` at pinned versions with their licenses, so a compromised CDN cannot change the code that handles API keys and documents. pdf.js's scripting engine is not shipped.
+- **Content Security Policy** (a `<meta>` tag, because GitHub Pages cannot set headers): scripts only from this site; network calls only to this site and the four AI providers; no inline scripts or styles, no plugins, no `<base>` changes, no form posts.
+- **No framing.** `theme.js` hides the page if another site loads it in a frame, so it cannot be overlaid to capture a key.
+- **No referrer.** Links and API calls do not reveal the page address.
+- **Keys.** Kept in `sessionStorage` for the tab only, sent only to the chosen provider, and removed from any provider error message before it is shown or logged.
+- **Untrusted files.** Uploaded PDFs over 25 MB and progress files over 150 MB are refused. A progress file is read field by field from a fixed list, so a crafted file cannot add properties or pollute prototypes. All text is inserted with `textContent`, never as HTML.
+- **Personal information in the repository.** Commits are authored as `Claude <noreply@anthropic.com>`; the sample PDFs carry no author; no file contains a real name, email or local path. Only synthetic data is used.
+
+Limits of a static site: the CSP is a `<meta>` tag, so `frame-ancestors` and reporting are not available; the Google Fonts request reveals visitors' IP addresses to Google.
+
 ## Repository layout
 
 ```
@@ -215,10 +232,12 @@ knowledge/irs_excerpts.json  the only text the app may cite
 sources/                   the IRS forms and instructions
 samples/                   synthetic test documents
 scripts/                   make_samples.py, check_excerpts.py, list_fields.py, build_field_map.py
-tests/                     tests.html, cases.js, run.js
+tests/                     tests.html, tests.js, cases.js, run.js
+theme.js                   runs first: frame check and saved theme
+vendor/                    pdf.js 6.2.108 and pdf-lib 1.17.1, with licenses
 ```
 
-Third-party code, loaded from a CDN at pinned versions: pdf.js 6.2.108 (reads and draws PDFs) and pdf-lib 1.17.1 (fills PDFs). The Inter font loads from Google Fonts. There are no other dependencies.
+Third-party code, served from `vendor/` at pinned versions: pdf.js 6.2.108 (reads and draws PDFs, Apache 2.0) and pdf-lib 1.17.1 (fills PDFs, MIT). The Inter font loads from Google Fonts. There are no other dependencies.
 
 ## Sources
 

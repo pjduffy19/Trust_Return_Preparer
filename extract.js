@@ -18,7 +18,8 @@
 
   var TAX_YEAR = 2025;
   var PDFJS_VERSION = '6.2.108';
-  var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + PDFJS_VERSION + '/legacy/build/';
+  // Served from this site (vendor/), not a CDN, so no third party can change the code that reads documents.
+  var PDFJS_BASE = new URL('vendor/pdfjs-' + PDFJS_VERSION + '/', document.baseURI).href;
   var pdfjsPromise = null;
 
   function loadPdfjs() {
@@ -162,7 +163,10 @@
   async function readPdf(file) {
     var lib = await loadPdfjs();
     var data = new Uint8Array(await file.arrayBuffer());
-    var pdf = await lib.getDocument({ data: data }).promise;
+    var pdf = await lib.getDocument({
+      data: data, enableXfa: false, isOffscreenCanvasSupported: true,
+      wasmUrl: PDFJS_BASE + 'wasm/', standardFontDataUrl: PDFJS_BASE + 'standard_fonts/'
+    }).promise;
     var pages = [], chars = 0;
     for (var n = 1; n <= pdf.numPages; n++) {
       var page = await pdf.getPage(n);

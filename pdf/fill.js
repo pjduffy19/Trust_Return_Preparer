@@ -9,7 +9,8 @@
   'use strict';
   var TRP = (window.TRP = window.TRP || {});
 
-  var PDFLIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+  // Served from this site (vendor/), not a CDN, so no third party can change the code that fills the forms.
+  var PDFLIB_URL = 'vendor/pdf-lib-1.17.1/pdf-lib.min.js';
   var DRAFT = 'DRAFT - for professional review';
   var libPromise = null, mapPromise = null, sources = {};
 

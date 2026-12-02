@@ -193,6 +193,15 @@
     G['1a'] = t('Schedule G', '1a', 'Tax on taxable income', tax, out.taxMethod, out.partV ? 'f1041sd-part5' : 'i1041-rate-schedule');
     G['1e'] = tax; G['3'] = tax; G['9'] = tax;
     F['24'] = t('Form 1041', 24, 'Total tax', tax, 'Schedule G, Part I, line 9. No credits or other taxes are computed', 'i1041-rate-schedule');
+    // Checks on the distribution figures. These do not stop the calculation; they are Low items the
+    // preparer must confirm or escalate before the return can be generated.
+    out.reviewChecks = [];
+    if (complex && !input.hasDistributionData) {
+      out.reviewChecks.push({ id: 'calc_no_distributions', text: 'No distribution amounts were found in the documents, so the income distribution deduction for this complex trust is ' + (B['15'] ? '$' + B['15'].toLocaleString('en-US') : '$0') + '. Confirm that nothing else was distributed in 2025, or add the trustee\'s summary' });
+    }
+    if (input.allIncomeRequired && input.hasDistributionData && Math.abs(num(input.incomeDistributed) - B['9']) > 1) {
+      out.reviewChecks.push({ id: 'calc_required_vs_paid', text: 'The trustee\'s summary shows $' + num(input.incomeDistributed).toLocaleString('en-US') + ' of income distributed, but the instrument requires all accounting income ($' + B['9'].toLocaleString('en-US') + ') to be distributed. The deduction uses the required amount. Confirm the figures with the trustee' });
+    }
     if (taxable > C.niitThreshold) out.notes.push({ level: 'escalate', text: 'Taxable income is above $' + C.niitThreshold.toLocaleString('en-US') + ', so the trust may owe Net Investment Income Tax (Form 8960). This tool does not compute it' });
     out.otherInfo = { q1: taxExempt > 0 ? 'yes' : 'no', q1Amount: r2(taxExempt) };
 
@@ -257,6 +266,7 @@
       carryover: { st: prior.st != null ? prior.st : co.st || 0, lt: prior.lt != null ? prior.lt : co.lt || 0 },
       fees: sum.sum_fees || 0, profFees: sum.sum_prof || 0,
       incomeDistributed: sum.sum_income_dist || 0, principalDistributed: sum.sum_principal_dist || 0,
+      hasDistributionData: items.some(function (it) { return (it.fieldId === 'sum_income_dist' || it.fieldId === 'sum_principal_dist') && it.value !== null; }),
       blockers: blockers.filter(function (b, i) { return blockers.indexOf(b) === i; }),
       beneficiaries: (a.beneficiaries || []).map(function (b) { return { name: b.name, share: b.share / 100 }; })
     };

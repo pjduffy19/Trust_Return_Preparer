@@ -3,19 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com https://api.anthropic.com https://openrouter.ai; base-uri 'none'; form-action 'none'; object-src 'none'; manifest-src 'self'">
+<meta name="referrer" content="no-referrer">
 <title>Trust Return Preparer – Form 1041 draft (2025)</title>
 <meta name="description" content="A bounded, AI-assisted prototype that prepares a draft Form 1041 for simple and complex trusts. Synthetic data only.">
-<script>
-  // Apply the saved theme before first paint. Theme is the only thing kept in localStorage.
-  try {
-    var t = localStorage.getItem('trp-theme');
-    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-  } catch (e) {}
-</script>
+<script src="theme.js?v=20261202a"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261118b">
+<link rel="stylesheet" href="styles.css?v=20261202a">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
@@ -75,6 +71,7 @@
     <section class="view view-first-run" id="view-first-run" aria-labelledby="first-run-title">
       <div class="first-run">
         <h2 id="first-run-title">Let's prepare a trust return.</h2>
+        <p class="for-whom">For a staff tax associate preparing a draft return for a reviewer's sign-off.</p>
         <p class="lede">Drop the trustee's year-end documents. I'll ask a few questions, show my confidence on every entry, and fill Form 1041 and each beneficiary's K-1.</p>
 
         <form class="key-card key-form" data-key-form novalidate>
@@ -199,7 +196,7 @@
         <div class="gate">
           <span id="gate-label">0 of 0 low-confidence items resolved</span>
           <div class="progress-bar" role="progressbar" aria-labelledby="gate-label" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
-            <span class="progress-fill" id="gate-fill" style="width:0%"></span>
+            <span class="progress-fill" id="gate-fill"></span>
           </div>
         </div>
         <button type="button" class="btn btn-primary" id="generate-btn" disabled>Generate Form 1041</button>
@@ -290,12 +287,18 @@
       <h3>Sources</h3>
       <p class="muted">The only authority this app uses. Explanations may cite only excerpts from these documents.</p>
       <ul class="source-list" id="source-list"></ul>
-      <p class="fine" style="margin-top:10px"><a href="tests/tests.html" target="_blank" rel="noopener">Open the rules engine tests</a> (opens in a new tab)</p>
+      <p class="fine tests-link"><a href="tests/tests.html" target="_blank" rel="noopener noreferrer">Open the rules engine tests</a> (opens in a new tab)</p>
     </div>
 
     <div class="setting">
       <h3>What this app will not do</h3>
       <ul class="boundary-list" id="boundary-list"></ul>
+    </div>
+
+    <div class="setting">
+      <h3>Known limitations</h3>
+      <ul class="boundary-list" id="limits-list"></ul>
+      <p class="fine">The full list is in the project README.</p>
     </div>
   </div>
 </dialog>
@@ -342,12 +345,12 @@
 </dialog>
 
 <!-- Classic scripts (no modules) so the app also runs when index.html is opened from disk. -->
-<script src="rules/constants_2025.js?v=20261118b"></script>
-<script src="rules/engine.js?v=20261118b"></script>
-<script src="ai.js?v=20261118b"></script>
-<script src="extract.js?v=20261118b"></script>
-<script src="profile.js?v=20261118b"></script>
-<script src="pdf/fill.js?v=20261118b"></script>
-<script src="app.js?v=20261118b"></script>
+<script src="rules/constants_2025.js?v=20261202a"></script>
+<script src="rules/engine.js?v=20261202a"></script>
+<script src="ai.js?v=20261202a"></script>
+<script src="extract.js?v=20261202a"></script>
+<script src="profile.js?v=20261202a"></script>
+<script src="pdf/fill.js?v=20261202a"></script>
+<script src="app.js?v=20261202a"></script>
 </body>
 </html>
