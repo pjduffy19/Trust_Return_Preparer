@@ -358,7 +358,23 @@
 
   function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
 
-  async function aiRead(pages, formIds) {
+  /**
+   * Demo mode only: a scripted reply in place of a model, so the app can be presented without a key.
+   * Most values agree with the text parser. Two are wrong on purpose: qualified dividends read as $4,050
+   * (the page says $4,500), and a 1099-B proceeds quote that is not on the page. The checks treat this
+   * reply exactly like a real one.
+   */
+  function demoReply(pages) {
+    var text = pages.map(function (p) { return p.text; }).join('\n');
+    var out = { doc_type: 'UNKNOWN', fields: [] };
+    if (/Form 1099-INT/.test(text)) out = { doc_type: '1099-INT', fields: [{ id: 'int_1', value: 4000, quote: '$ 4,000.00', page: 1 }] };
+    else if (/Form 1099-DIV/.test(text)) out = { doc_type: '1099-DIV', fields: [{ id: 'div_1a', value: 6000, quote: '6,000.00', page: 1 }, { id: 'div_1b', value: 4050, quote: '4,050.00', page: 1 }] };
+    else if (/Form 1099-B/.test(text)) out = { doc_type: '1099-B', fields: [{ id: 'b_1d', value: 25000, quote: 'Proceeds: 25,000.00 dollars', page: 1 }, { id: 'b_1e', value: 20000, quote: '$ 20,000.00', page: 1 }, { id: 'b_term', value: 'long', quote: '[X] Long-term gain or loss', page: 1 }] };
+    else if (/summary/i.test(text)) out = { doc_type: 'SUMMARY', fields: [{ id: 'sum_fees', value: 1200, quote: '$1,200.00', page: 1 }, { id: 'sum_income_dist', value: 8800, quote: '$8,800.00', page: 1 }] };
+    return { ok: true, data: out };
+  }
+
+  async function aiRead(pages, formIds, simulated) {
     var ids = formIds.length ? formIds : Object.keys(FORMS);
     var fieldList = [];
     ids.forEach(function (id) {
@@ -380,7 +396,7 @@
       pages.map(function (p) { return '=== Page ' + p.num + ' ===\n' + p.layout; }).join('\n')
     ].join('\n\n');
 
-    var res = await TRP.ai.callJson({ purpose: 'Read document', system: AI_SYSTEM, prompt: prompt, schema: AI_SCHEMA });
+    var res = simulated ? demoReply(pages) : await TRP.ai.callJson({ purpose: 'Read document', system: AI_SYSTEM, prompt: prompt, schema: AI_SCHEMA });
     if (!res.ok) return { ok: false, reason: res.reason };
 
     var fields = {};
@@ -534,7 +550,8 @@
     var cls = classify(doc.pages);
     var ai = null;
     if (opts.useAi) {
-      ai = await aiRead(doc.pages, cls.forms);
+      ai = await aiRead(doc.pages, cls.forms, !!opts.simulated);
+      if (opts.simulated) out.events.push({ type: 'ai.simulated', detail: { file: file.name, note: 'Demo mode: scripted AI reply. No AI model was called.' } });
       // The AI may propose a type for a document the rules could not place. Rules still read it.
       if (ai.ok && cls.kind === 'unknown' && FORMS[ai.docType]) {
         cls = { kind: 'forms', forms: [ai.docType], byAi: true };

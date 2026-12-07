@@ -76,6 +76,12 @@ Type a question into the message box. The app searches the bundled IRS excerpts 
 - **Without a key,** the app quotes the matching excerpts word for word.
 - **If nothing matches,** it says the question is outside its sources and adds it to the reviewer's list. It never answers from general knowledge.
 
+## Demo mode
+
+For presenting. **Settings & sources → Demo mode → Open the demo return** opens the synthetic Maple Street Trust (test case 1) ready for review: the four sample documents are read, the trust questions are answered with the case 1 facts, and two low-confidence items wait on the review screen. From there the presenter views the source, confirms one, escalates the other, generates the return and signs off.
+
+The AI reads in demo mode are a scripted, simulated reply (`demoReply` in `extract.js`); no model is called and no key is needed. Most reads agree with the text parser. Two are wrong on purpose: qualified dividends read as $4,050 against $4,500 on the page, and a 1099-B proceeds quote that is not on the page. The checks treat the reply exactly like a real one. The top bar shows "Demo mode · simulated AI", the conversation says so, and the review log records an `ai.simulated` event for each document and a `demo.started` event.
+
 ## Saving progress
 
 Refreshing or closing the tab ends the session, so the app warns first. To keep a return, press **Save progress** at the top of the return. It downloads a file to your computer; nothing is uploaded. **Open a saved return** (in the sidebar and on the first screen) brings it back in any browser, on any day.

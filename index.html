@@ -7,11 +7,11 @@
 <meta name="referrer" content="no-referrer">
 <title>Trust Return Preparer – Form 1041 draft (2025)</title>
 <meta name="description" content="A bounded, AI-assisted prototype that prepares a draft Form 1041 for simple and complex trusts. Synthetic data only.">
-<script src="theme.js?v=20261202a"></script>
+<script src="theme.js?v=20261207a"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261202a">
+<link rel="stylesheet" href="styles.css?v=20261207a">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
@@ -291,6 +291,14 @@
     </div>
 
     <div class="setting">
+      <h3>Demo mode</h3>
+      <p class="muted">Opens a ready-made return for presenting: the synthetic Maple Street Trust with its documents read, the trust questions answered, and two low-confidence items waiting on the review screen.</p>
+      <p class="fine">The AI reads in demo mode are a scripted, simulated reply, so no API key is needed and nothing is sent anywhere. One read is scripted to disagree with the text parser and one to quote text that is not on the page, to show how the checks catch them. The top bar, the conversation and the review log all say so.</p>
+      <div class="btn-row"><button type="button" class="btn btn-outline" id="demo-btn">Open the demo return</button></div>
+      <p class="fine" id="demo-msg" aria-live="polite"></p>
+    </div>
+
+    <div class="setting">
       <h3>What this app will not do</h3>
       <ul class="boundary-list" id="boundary-list"></ul>
     </div>
@@ -345,12 +353,12 @@
 </dialog>
 
 <!-- Classic scripts (no modules) so the app also runs when index.html is opened from disk. -->
-<script src="rules/constants_2025.js?v=20261202a"></script>
-<script src="rules/engine.js?v=20261202a"></script>
-<script src="ai.js?v=20261202a"></script>
-<script src="extract.js?v=20261202a"></script>
-<script src="profile.js?v=20261202a"></script>
-<script src="pdf/fill.js?v=20261202a"></script>
-<script src="app.js?v=20261202a"></script>
+<script src="rules/constants_2025.js?v=20261207a"></script>
+<script src="rules/engine.js?v=20261207a"></script>
+<script src="ai.js?v=20261207a"></script>
+<script src="extract.js?v=20261207a"></script>
+<script src="profile.js?v=20261207a"></script>
+<script src="pdf/fill.js?v=20261207a"></script>
+<script src="app.js?v=20261207a"></script>
 </body>
 </html>

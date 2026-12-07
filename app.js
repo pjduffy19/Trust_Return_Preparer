@@ -904,7 +904,7 @@
     var status = { type: 'status', text: 'Reading documents…' };
     var statusMsg = { id: 'm' + (++state.msgSeq), role: 'assistant', blocks: [status] };
     r.messages.push(statusMsg);
-    var useAi = TRP.ai.getStatus().connected;
+    var useAi = TRP.ai.getStatus().connected || !!r.demo;
     var docs = [], itemIds = [];
 
     // Read up to three files at once. Results are added in upload order once all are back.
@@ -923,7 +923,7 @@
     async function worker() {
       while (next < files.length) {
         var i = next++, file = files[i];
-        try { results[i] = await TRP.extract.processFile(file, { useAi: useAi }); }
+        try { results[i] = await TRP.extract.processFile(file, { useAi: useAi, simulated: !!r.demo }); }
         catch (err) {
           results[i] = { status: 'manual', reason: 'Something went wrong while reading this file', forms: [], typeLabel: 'Not read', pages: [], pdf: null, items: [],
             events: [{ type: 'document.error', detail: { file: file.name, error: String(err && err.message || err) } }] };
@@ -971,6 +971,7 @@
   function timingNote(r, logStart, started, useAi) {
     var total = Math.round((Date.now() - started) / 100) / 10;
     var calls = r.log.slice(logStart).filter(function (e) { return e.type === 'ai.call'; });
+    if (r.demo) return 'Read in ' + total + ' s. Demo mode: the AI reads are a scripted, simulated reply. No AI model was called.';
     if (!useAi || !calls.length) return 'Read in ' + total + ' s' + (useAi ? '. No AI calls were made.' : ' without AI.');
     var secs = calls.map(function (e) { return e.detail.seconds || 0; });
     var failed = calls.filter(function (e) { return e.detail.result === 'fail'; });
@@ -1827,12 +1828,76 @@
     if (doc && doc.pdf) drawPage(doc, 1, null, body);
   }
 
+  /* ---------- Demo mode: a ready-made return for presenting ---------- */
+
+  // The answers a preparer would give for the synthetic Maple Street Trust (test case 1).
+  var DEMO = {
+    choices: { entity: 'trust', domestic: 'yes', business: 'no', all_income: 'yes', charity: 'no', principal: 'no',
+      first_year: 'yes', final_return: 'no', amended: 'no', skip_persons: 'no', gains_alloc: 'principal', fees_alloc: 'income' },
+    text: { trust_name: 'Maple Street Trust', fiduciary_name: 'Rowan Ashby', fiduciary_title: 'Trustee' },
+    tins: { ein: '000000002' },
+    date_created: '2015-06-01',
+    address: { street: '12 Elm Road', city: 'Villanova', state: 'PA', zip: '19085' },
+    beneficiaries: [{ name: 'Avery Maple', share: 50, address: '1 Oak St, Villanova, PA 19085', tin: '900000001' },
+      { name: 'Jordan Maple', share: 50, address: '2 Oak St, Villanova, PA 19085', tin: '900000002' }]
+  };
+
+  function startDemo() {
+    var msg = $('#demo-msg');
+    msg.textContent = 'Opening the demo return…';
+    loadSample({ demo: true, msg: msg });
+  }
+
+  /** Answers the trust questions for the demo return, then opens the review screen. */
+  function runDemo(r) {
+    if (!r.demo || r.blocked) return;
+    for (var guard = 0; guard < 60; guard++) {
+      var q = pendingQuestion(r);
+      if (!q) break;
+      var def = q.def, id = def.id;
+      if (def.type === 'choice') {
+        var want = id === 'classification' ? null : (DEMO.choices[id] || 'no');
+        var opt = q.options.filter(function (o) { return o.value === want; })[0] || q.options[0];
+        answerProfile(r, q, opt.value, opt.label);
+      } else if (def.type === 'text') {
+        answerProfile(r, q, DEMO.text[id], DEMO.text[id]);
+      } else if (def.type === 'tin') {
+        r.pii[id] = DEMO.tins[id];
+        var m = TRP.ai.maskTin(DEMO.tins[id], def.kind);
+        answerProfile(r, q, m, m);
+      } else if (def.type === 'date') {
+        var p = DEMO.date_created.split('-');
+        answerProfile(r, q, DEMO.date_created, p[1] + '/' + p[2] + '/' + p[0]);
+      } else if (def.type === 'address') {
+        var a = DEMO.address;
+        answerProfile(r, q, a, a.street + ', ' + a.city + ', ' + a.state + ' ' + a.zip);
+      } else if (def.type === 'multi') {
+        answerProfile(r, q, [], def.noneLabel);
+      } else if (def.type === 'beneficiaries') {
+        r.pii.beneficiaries = DEMO.beneficiaries.map(function (b) { return b.tin; });
+        var out = DEMO.beneficiaries.map(function (b) { return { name: b.name, address: b.address, share: b.share, tin: TRP.ai.maskTin(b.tin, 'ssn') }; });
+        answerProfile(r, q, out, out.map(function (b) { return b.name + ' ' + b.share + '%'; }).join(', '));
+      } else {
+        break;                          // anything else is left for the presenter
+      }
+    }
+    r.name = 'Maple Street Trust (demo)';
+    r.named = true;
+    say(r, [{ type: 'p', text: 'Demo mode: the documents were read, and the trust questions above were answered with the test case 1 facts so the return is ready to review.' },
+      { type: 'p', small: true, text: 'The AI reads are a scripted, simulated reply, not a real model. Two reads are wrong on purpose to show the checks: qualified dividends ($4,050 against $4,500 on the page) and a 1099-B quote that is not on the page.' }]);
+    log('demo.started', { note: 'Demo mode: test case 1 answers filled in automatically; AI reads simulated' }, r);
+    $('#demo-msg').textContent = '';
+    setView('review');
+    renderAll();
+  }
+
   /* ---------- Sample documents (synthetic) ---------- */
 
   var SAMPLE = ['1099-INT_HarborRidgeBank.pdf', '1099-DIV_NorthfieldFunds.pdf', '1099-B_CalderBrokerage.pdf', 'Trust_summary.pdf'];
 
-  function loadSample() {
-    var msg = $('#sample-msg');
+  function loadSample(opts) {
+    opts = opts || {};
+    var msg = opts.msg || $('#sample-msg');
     msg.textContent = 'Loading the sample documents…';
     Promise.all(SAMPLE.map(function (name) {
       return fetch('samples/case1/' + name).then(function (res) {
@@ -1843,11 +1908,13 @@
       msg.textContent = '';
       newReturn();
       var r = active();
+      if (opts.demo) r.demo = true;
       var q = r.messages[0].blocks.filter(function (b) { return b.type === 'question'; })[0].q;
       answerQuestion(r, q, q.options[0]);            // the samples are synthetic by construction
       userSays(r, 'Here are the sample documents for the Maple Street Trust.', SAMPLE);
       log('documents.uploaded', { files: SAMPLE.map(function (n) { return { name: n, sample: true }; }) }, r);
-      processFiles(r, files);
+      var reading = processFiles(r, files);
+      if (opts.demo) reading.then(function () { runDemo(r); });
     }).catch(function () {
       msg.textContent = 'The sample documents could not be loaded. Open the app from its web address, not from a file on disk.';
     });
@@ -2108,7 +2175,7 @@
     };
     // Only known fields are taken from the file, so a crafted file cannot add or replace anything else.
     ['name', 'named', 'step', 'items', 'docSeq', 'itemSeq', 'acked', 'answers', 'profileStarted', 'profileDone', 'openQuestions',
-      'flagState', 'result', 'signoff', 'log', 'status', 'blocked', 'awaitingChange', 'stopShown'].forEach(function (k) {
+      'flagState', 'result', 'signoff', 'log', 'status', 'blocked', 'awaitingChange', 'stopShown', 'demo'].forEach(function (k) {
       if (Object.prototype.hasOwnProperty.call(saved, k)) r[k] = saved[k];
     });
     if (typeof r.name !== 'string' || !Array.isArray(r.items) || !Array.isArray(r.log) || typeof r.answers !== 'object' || !r.answers || Array.isArray(r.answers)) {
@@ -2270,7 +2337,7 @@
     $('#progress').hidden = view !== 'chat';
     $('#open-progress-btn').hidden = view !== 'chat';
     $('#topbar-status').hidden = !inReturn;
-    $('#topbar-status').textContent = r ? (r.blocked ? 'Closed' : r.status) : '';
+    $('#topbar-status').textContent = r ? statusText(r) : '';
     $('#topbar-title').textContent = inReturn && r ? r.name : 'Trust Return Preparer';
     $('#rename-btn').hidden = !inReturn || !!$('.rename-form');
     $('#save-btn').hidden = !inReturn;
@@ -2278,9 +2345,11 @@
     renderPanel();
   }
 
+  function statusText(r) { return (r.demo ? 'Demo mode · simulated AI · ' : '') + (r.blocked ? 'Closed' : (r.status || '')); }
+
   function renderAll() {
     var cur = active();
-    if (cur && cur.profileStarted) { cur.status = profileStatus(cur); $('#topbar-status').textContent = cur.blocked ? 'Closed' : cur.status; }
+    if (cur && cur.profileStarted) { cur.status = profileStatus(cur); $('#topbar-status').textContent = statusText(cur); }
     if (cur) $('#topbar-title').textContent = cur.name;
     renderSidebar();
     renderProgress();
@@ -2499,7 +2568,8 @@
     $('#generate-btn').addEventListener('click', function () { var r = active(); if (r) generate(r); });
     $('#manual-btn').addEventListener('click', function () { closeDrawers(); openManual(null); });
     $('#source-close').addEventListener('click', closePanel);
-    $('#sample-btn').addEventListener('click', loadSample);
+    $('#sample-btn').addEventListener('click', function () { loadSample(); });
+    $('#demo-btn').addEventListener('click', function () { $('#settings-dialog').close(); startDemo(); });
     $('#new-return-btn').addEventListener('click', function () { closeDrawers(); newReturn(); });
     $('#settings-btn').addEventListener('click', function () { openSettings(false); });
     $('#key-status-btn').addEventListener('click', function () { openSettings(true); });
